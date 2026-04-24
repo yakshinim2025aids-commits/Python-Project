@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Dashboard - Smart Laundry</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- ✅ Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      background: linear-gradient(135deg, #f5f7fa, #c3cfe2);
+      padding: 20px;
+    }
+    .light-theme {
+      font-family: Arial, sans-serif;
+      background: #f8f9ff;
+      margin: 0;
+      padding: 20px;
+    }
+
+    h2 { color: #333; }
+
+    .machine-available {
+      border-left: 6px solid green;
+      background: #eaffea;
+      padding: 15px;
+      margin: 10px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+
+    .machine-booked {
+      border-left: 6px solid red;
+      background: #ffeaea;
+      padding: 15px;
+      margin: 10px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+
+    .machine-countdown {
+      border-left: 6px solid orange;
+      background: #fff5e6;
+      padding: 15px;
+      margin: 10px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+
+    #popup {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: linear-gradient(45deg, #28a745, #5cd65c);
+      color: white;
+      padding: 15px 20px;
+      border-radius: 10px;
+      display: none;
+      z-index: 1000;
+      font-weight: bold;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+      animation: float 3s ease-in-out infinite;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(2deg); }
+    }
+
+    button {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 25px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 14px;
+      color: white;
+      margin: 5px;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+    }
+
+    button::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+      transition: left 0.5s;
+    }
+
+    button:hover::before {
+      left: 100%;
+    }
+
+    .book-btn { 
+      background: linear-gradient(45deg, #00c9ff, #92fe9d);
+      box-shadow: 0 5px 20px rgba(0,201,255,0.4);
+    }
+
+    .reset-btn { 
+      background: linear-gradient(45deg, #ff6b6b, #ff8e8e);
+      box-shadow: 0 5px 20px rgba(255,107,107,0.4);
+    }
+
+    .mute-btn { 
+      background: linear-gradient(45deg, #a8edea, #fed6e3);
+      box-shadow: 0 5px 20px rgba(168,237,234,0.4);
+    }
+
+    .stop-btn { 
+      background: linear-gradient(45deg, #ffecd2, #fcb69f);
+      box-shadow: 0 5px 20px rgba(255,172,145,0.4);
+    }
+
+    .btn.btn-primary, .btn.btn-success {
+      box-shadow: 0 5px 20px rgba(0,123,255,0.4);
+    }
+
+    button:hover {
+      transform: translateY(-3px) scale(1.05);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+
+    /* ✅ SMALL PIE CHART */
+    #pieChart {
+      margin-top: 20px;
+      background: white;
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+
+  </style>
+</head>
+
+<body>
+
+<div id="popup">Machine Available!</div>
+
+<button class="mute-btn" onclick="toggleMute()">🔕 Mute / Unmute</button>
+<button class="stop-btn" onclick="stopAlarm()">⛔ Stop Alarm</button>
+
+<h2>🧺 Machines</h2>
+<div id="machines">Loading...</div>
+
+<h2>📜 Booking History</h2>
+<button class="reset-btn" onclick="clearHistory()">🗑️ Clear All History</button>
+<div id="history">Loading...</div>
+
+<a href="/analytics-page">
+  <button class="btn btn-success">📊 View Analytics</button>
+</a>
+
+<!-- ✅ PIE CHART -->
+<div class="card">
+<h2>📊 Machine Status</h2>
+<canvas id="pieChart" width="400" height="400"></canvas>
+</div>
+
+<script>
+
+let audioCtx = null;
+let soundEnabled = false;
+let isMuted = false;
+let alarmInterval = null;
+
+document.addEventListener("click", () => {
+  if (!soundEnabled) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    soundEnabled = true;
+  }
+});
+
+function playBeep() {
+  if (!soundEnabled || !audioCtx || isMuted) return;
+
+  const oscillator = audioCtx.createOscillator();
+  const gainNode = audioCtx.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(1500, audioCtx.currentTime);
+
+  oscillator.connect(gainNode);
+  gainNode.connect(audioCtx.destination);
+
+  oscillator.start();
+  setTimeout(() => oscillator.stop(), 300);
+}
+
+function startAlarm() {
+  if (isMuted) return;
+  if (alarmInterval) return;
+
+  alarmInterval = setInterval(() => {
+    playBeep();
+  }, 800);
+}
+
+function stopAlarm() {
+  if (alarmInterval) {
+    clearInterval(alarmInterval);
+    alarmInterval = null;
+  }
+}
+
+function toggleMute() {
+  isMuted = !isMuted;
+  if (isMuted) {
+    stopAlarm();
+    alert("🔕 Muted");
+  } else {
+    alert("🔊 Unmuted");
+  }
+}
+
+let previousStatus = {};
+let isFirstLoad = true;
+
+function showPopup(message) {
+  const popup = document.getElementById("popup");
+
+  popup.innerText = message;
+  popup.style.display = "block";
+  popup.style.animation = "float 2s ease-in-out";
+
+  startAlarm();
+
+  setTimeout(() => {
+    popup.style.display = "none";
+  }, 4000);
+}
+
+/* 🔥 PIE CHART FUNCTION */
+let pieChart;
+
+function updateChart(data) {
+  let available = 0;
+  let booked = 0;
+
+  data.forEach(m => {
+    if (m.status === "available") available++;
+    else if (m.status === "booked") booked++;
+  });
+
+  const ctx = document.getElementById("pieChart").getContext("2d");
+
+  if (pieChart) pieChart.destroy();
+
+  pieChart = new Chart(ctx, {
+    type: "pie",
+    data: {
+      labels: ["Available", "Booked"],
+      datasets: [{
+        data: [available, booked],
+        backgroundColor: ["#28a745", "#dc3545"]
+      }]
+    },
+    options: {
+      responsive: false,
+      plugins: {
+        legend: { position: "bottom" }
+      }
+    }
+  });
+}
+
+/* LOAD MACHINES */
+async function loadMachines() {
+  try {
+    const res = await fetch("/machines");
+    const data = await res.json();
+
+    const container = document.getElementById("machines");
+    container.innerHTML = "";
+
+    data.forEach(machine => {
+
+      if (!isFirstLoad) {
+        if (
+          previousStatus[machine.id] === "booked" &&
+          machine.status === "available"
+        ) {
+          showPopup(machine.id + " is now available!");
+        }
+      }
+
+      previousStatus[machine.id] = machine.status;
+
+      let className = "machine-available";
+      if (machine.status === "booked") className = "machine-booked";
+      if (machine.status === "countdown") className = "machine-countdown";
+
+      container.innerHTML += `
+        <div class="${className}">
+          <h3>${machine.id}</h3>
+          <p>Status: ${machine.status}</p>
+          <p>${machine.timer ? "Timer: " + machine.timer + "s" : ""}</p>
+          <button class="book-btn" onclick="book('${machine.id}')">Book</button>
+          <button class="reset-btn" onclick="resetMachine('${machine.id}')">Reset</button>
+        </div>
+      `;
+
+    });
+
+    updateChart(data); // ✅ NEW
+
+    isFirstLoad = false;
+
+  } catch (error) {
+    console.error("Machine Error:", error);
+  }
+}
+
+async function loadHistory() {
+  try {
+    const res = await fetch("/history");
+    const data = await res.json();
+
+    const container = document.getElementById("history");
+    container.innerHTML = "";
+
+    data.forEach(item => {
+      container.innerHTML += `
+        <div style="border-left:5px solid ${item.status === 'booked' ? 'red' : 'green'}; padding:10px; margin:10px; background:white; border-radius:8px;">
+          <p><b>Machine:</b> ${item.machine_id}</p>
+          <p><b>Status:</b> ${item.status}</p>
+          <p><b>Time:</b> ${item.time}</p>
+        </div>
+      `;
+    });
+
+  } catch (error) {
+    console.error("History Error:", error);
+  }
+}
+
+async function book(id) {
+  let minutes = prompt("Enter booking time in minutes (1-60):", "10");
+  minutes = parseInt(minutes);
+  if (!minutes || minutes <= 0 || minutes > 60) {
+    alert("Invalid time. Using 10 minutes.");
+    minutes = 10;
+  }
+
+  try {
+    const response = await fetch(`/book/${id}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({minutes: minutes})
+    });
+    const result = await response.json();
+    if (response.ok) {
+      alert(result.message);
+      loadMachines();
+      loadHistory();
+    } else {
+      alert(result.error || 'Booking failed');
+    }
+  } catch (error) {
+    alert('Connection error - make sure server is running');
+  }
+}
+
+async function resetMachine(id) {
+  await fetch(`/reset/${id}`, { method: "POST" });
+  loadMachines();
+  loadHistory();
+}
+
+async function clearHistory() {
+  if (!confirm("Are you sure you want to delete ALL booking history? This cannot be undone.")) {
+    return;
+  }
+
+  try {
+    const response = await fetch("/clear-history", { method: "POST" });
+    const result = await response.json();
+    if (response.ok) {
+      alert(result.message);
+      loadHistory();
+    } else {
+      alert(result.error || "Failed to clear history");
+    }
+  } catch (error) {
+    alert("Connection error - make sure server is running");
+  }
+}
+
+setInterval(() => {
+  loadMachines();
+  loadHistory();
+}, 3000);
+
+loadMachines();
+loadHistory();
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Analytics - Smart Laundry</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      background: #f4f6f9;
+      padding: 20px;
+    }
+
+    h2 {
+      color: #333;
+    }
+
+    .card {
+      background: white;
+      padding: 15px;
+      margin: 10px 0;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+      border-left: 6px solid #20c997;
+    }
+
+    button {
+      padding: 10px 15px;
+      border: none;
+      border-radius: 20px;
+      background: linear-gradient(45deg, #007bff, #00c6ff);
+      color: white;
+      cursor: pointer;
+      margin-top: 20px;
+    }
+
+    button:hover {
+      transform: scale(1.05);
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>📊 Analytics Dashboard</h2>
+
+<div class="card" id="total">Loading...</div>
+<div class="card" id="most">Loading...</div>
+<div class="card" id="peak">Loading...</div>
+
+<button onclick="goBack()">⬅ Back to Dashboard</button>
+
+<script>
+
+function goBack() {
+  window.location.href = "/dashboard";
+}
+
+async function loadAnalytics() {
+  try {
+    const res = await fetch("/analytics");
+    const data = await res.json();
+
+    document.getElementById("total").innerText =
+      "Total Bookings: " + (data.total_bookings || 0);
+
+    document.getElementById("most").innerText =
+      "Most Used Machine: " + (data.most_used_machine || "No Data");
+
+    document.getElementById("peak").innerText =
+      "Peak Hour: " +
+      (data.peak_hour !== "None" ? data.peak_hour + ":00" : "No Data");
+
+  } catch (error) {
+    console.error("Analytics Error:", error);
+  }
+}
+
+loadAnalytics();
+
+</script>
+
+</body>
+</html>
